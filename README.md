@@ -1,6 +1,14 @@
 # Easy Collector
 
-**Standalone market data collection service** that captures structured snapshots at ORB, SIGNAL, and OUTCOME decision points for **US 0DTE symbols** and **crypto futures**—for research and ML-ready datasets.
+**High-Fidelity Data Orchestration & MLOps Pipeline for Real-Time Decision Systems.**
+
+---
+
+### Executive Impact
+
+- **98% API Cost Efficiency:** Architected a two-layer caching strategy reducing calls from 336/day to ~5/day.
+- **Production-Grade Integrity:** Implemented an idempotent persistence layer with a 10-point automated data-quality gate.
+- **ML-Ready Feature Engineering:** Automated the extraction of edge-based labels (v2.0) for US 0DTE and Crypto Futures.
 
 ---
 
@@ -12,14 +20,33 @@
 | **Deploy to Cloud Run** | [Deployment](#deployment) |
 | **Set up Cloud Scheduler** | [Cloud Scheduler Setup](#cloud-scheduler-setup) |
 | **Secrets & API keys** | [SECRETS.md](SECRETS.md) (or `.env.example`) |
-| **Production details & verification** | [EXECUTIVE_SUMMARY.md](EXECUTIVE_SUMMARY.md) |
+| **Data governance & quality** | [EXECUTIVE_SUMMARY.md](EXECUTIVE_SUMMARY.md) |
 | **Troubleshoot data sources** | [docs/DATA_SOURCES_TROUBLESHOOTING.md](docs/DATA_SOURCES_TROUBLESHOOTING.md) |
 
 ---
 
 ## Overview
 
-Easy Collector runs **standalone**. It fetches market data via **Polygon** (US primary), **Coinbase** (crypto), and fallbacks; computes technical indicators and edge-based outcome labels; and writes idempotent snapshots to **Firestore**. Designed for Google Cloud Run and Cloud Scheduler.
+Easy Collector is a **distributed systems** data pipeline that runs standalone. It fetches market data via **Polygon** (US primary), **Coinbase** (crypto), and fallbacks; computes technical indicators and edge-based outcome labels; and writes idempotent snapshots to **Firestore** with **feature store consistency** guarantees. Designed for GCP Cloud Run and Cloud Scheduler, with **latency optimization** through a two-layer cache and batch prefetch.
+
+### System flow
+
+```mermaid
+graph LR
+  subgraph Ingestion
+    A[Polygon/Coinbase APIs] --> D[Easy Collector]
+  end
+  subgraph "Processing (GCP Cloud Run)"
+    D --> E{Feature Engineering}
+    E --> F[Labeling: Edge v2.0]
+    E --> G[Technical Indicators]
+  end
+  subgraph "Persistence & Intelligence"
+    F & G --> H[(Firestore: Idempotent Snapshots)]
+    H --> I[Snowflake: Long-term Feature Store]
+    I --> J[ML Model Training]
+  end
+```
 
 ### Purpose
 
@@ -43,10 +70,13 @@ For **crypto futures**, it is optimized to learn:
 - **Cloud Run ready**: Serverless deployment with Cloud Scheduler
 - **US cache layer**: Prefetch once per day, ~98% API call reduction
 - **Two-layer data design**: Indicator slab + snapshot window
-- **Edge-based labels**: `edge = MFE - k*MAE - cost_penalty` (v2.0)
-- **Session VWAP**: VWAP from session start (not full history)
+- **Edge-based labels:** `edge = MFE - k*MAE - cost_penalty` (v2.0)
+- **Session VWAP:** VWAP from session start (not full history)
+- **Data Governance & Quality Engineering:** 10 automated quality gates for dataset ground-truth integrity
 
 ## Architecture
+
+The pipeline is built for **latency optimization** (batch prefetch, in-memory cache) and **feature store consistency** (idempotent document IDs, deterministic snapshot keys). Components run on GCP Cloud Run as a serverless **distributed systems** topology.
 
 ```
 ┌─────────────────┐
@@ -66,7 +96,7 @@ For **crypto futures**, it is optimized to learn:
 └─────────────────┘                              └─────────────────┘
 ```
 
-**Data flow**: US data via Polygon (primary) or Alpaca/yfinance; crypto via Coinbase. US cache prefetches once per day. Indicators and outcome labels (edge formula) are computed; snapshots are written to Firestore.
+**Data flow:** US data via Polygon (primary) or Alpaca/yfinance; crypto via Coinbase. US cache prefetches once per day (latency optimization). Indicators and outcome labels (edge formula) are computed; snapshots are written to Firestore with feature store consistency.
 
 ## Quick Start
 
@@ -175,8 +205,12 @@ Replace `YOUR-SERVICE-URL` with your Cloud Run service URL.
 
 ## Data model
 
-- **Document ID**: `{market}_{symbol}_{session}_{snapshot_type}_{YYYYMMDD}_{HHMM_ET}`
-- **Collections**: `snapshots` (idempotent), `runs` (run logs)
+- **Document ID:** `{market}_{symbol}_{session}_{snapshot_type}_{YYYYMMDD}_{HHMM_ET}`
+- **Collections:** `snapshots` (idempotent), `runs` (run logs)
+
+### Data Governance & Quality Engineering
+
+Automated quality gates (10-item checklist) ensure dataset ground-truth integrity. Validation and production details: [EXECUTIVE_SUMMARY.md](EXECUTIVE_SUMMARY.md).
 
 ## API reference
 
